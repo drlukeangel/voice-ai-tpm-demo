@@ -3,7 +3,7 @@ title: FieldVoice weekly sync
 date: 2026-11-16
 type: weekly-sync
 attendees: [Luke, Maya, Dev, Priya, Ren, Hannah, Carlos]
-processed: false
+processed: true
 ---
 
 # Weekly sync, Mon Nov 16
@@ -30,3 +30,10 @@ processed: false
 - Hannah: kick off privacy impact assessment
 - Priya: latency budget + measure on test devices by 11/23
 - Luke: get pilot device quote from procurement
+
+## Issues created
+- #6 Map spoken fields to work order schema
+- #7 Start privacy impact assessment
+- #8 Decision: push-to-talk only
+- #9 Latency budget and device measurement
+- #10 Pilot device quote
