@@ -3,7 +3,7 @@ title: FieldVoice risk review
 date: 2026-11-23
 type: risk-review
 attendees: [Luke, Maya, Dev, Priya, Ren, Hannah, Carlos, Tom]
-processed: false
+processed: true
 ---
 
 # Risk review, Mon Nov 23
@@ -40,3 +40,10 @@ processed: false
 ## Action items
 - Dev: build noise test set from Carlos's audio, report WER by noise band by 12/4
 - Ren: PII redaction before storage (spec from Hannah)
+
+## Issues created
+- #11 Risk: latency on weak coverage
+- #12 Risk: PII in free-text notes
+- #13 Noise test set and WER by band
+- #14 Decision: hybrid ASR
+- #15 PII redaction before storage
