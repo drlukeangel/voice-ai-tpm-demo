@@ -3,7 +3,7 @@ title: FieldVoice weekly sync
 date: 2026-11-30
 type: weekly-sync
 attendees: [Luke, Maya, Dev, Priya, Ren, Hannah, Carlos, Tom]
-processed: false
+processed: true
 ---
 
 # Weekly sync, Mon Nov 30
@@ -35,3 +35,10 @@ Short week (Thanksgiving). 30 min.
 
 ## Risks
 - Field labor concerns about voice monitoring. Could kill adoption even if the tech works.
+
+## Issues created
+- #16 Finance approval for 45 handhelds
+- #17 Risk: field labor concerns
+- #18 Brief union steward
+- #19 Training video
+- #20 Decision: go/no-go gate Jan 11
