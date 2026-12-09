@@ -1,0 +1,18 @@
+# Everything Python needs for the voice standup script.
+# Install from the repo root:  pip install -r requirements.txt
+#
+# Not covered by pip (install separately): Python 3.10+, Git, GitHub CLI (gh),
+# Claude Code, an NVIDIA driver for GPU speed, and Piper if you want read-back.
+
+# Speech to text (local Whisper)
+faster-whisper>=1.0
+
+# Recording from the mic and saving audio
+sounddevice>=0.4
+soundfile>=0.12
+numpy>=1.24
+
+# CUDA libraries for faster-whisper on an NVIDIA GPU (Windows and Linux).
+# Large download. Safe to leave in even without a GPU; the script falls back to CPU.
+nvidia-cublas-cu12; platform_system != "Darwin"
+nvidia-cudnn-cu12==9.*; platform_system != "Darwin"

@@ -91,15 +91,15 @@ your voice -> faster-whisper (local GPU) -> docs/meetings/<date>-daily-standup.m
 
 ### Setup on Windows (PowerShell, one time)
 
-Prerequisites: Python 3.10+, Git, the GitHub CLI (`gh auth login` done), and Claude Code. An NVIDIA GPU makes Whisper fast; without one it falls back to CPU.
+Not installed by pip, so set these up first: Python 3.10+, Git, the GitHub CLI (run `gh auth login`), Claude Code, and the NVIDIA driver if you have an NVIDIA GPU. Without a GPU, Whisper falls back to CPU.
+
+Then one command installs every Python package, including the CUDA libraries Whisper uses:
 
 ```powershell
 cd E:\Dev\Motorola\voice-ai-tpm-demo
 python -m venv .venv
 .\.venv\Scripts\Activate.ps1
-pip install -r scripts\requirements-voice.txt
-# GPU only: faster-whisper needs the CUDA 12 cuBLAS and cuDNN 9 libraries
-pip install nvidia-cublas-cu12 "nvidia-cudnn-cu12==9.*"
+pip install -r requirements.txt
 ```
 
 The first run downloads the Whisper model (large-v3 is about 3 GB). Use `--model medium` or `--model small` on a smaller GPU.
