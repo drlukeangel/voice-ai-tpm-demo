@@ -79,3 +79,46 @@ scripts/         setup and demo reset helpers
 DEMO.md          run-through for the live demo
 ```
 
+## Voice standup (optional, runs locally)
+
+`scripts/voice_standup.py` records a spoken standup, transcribes it on your own GPU with Whisper, saves it as a dated note in `docs/meetings`, and runs Claude Code headless with the meeting-to-issues skill. Speech to text and text to speech run locally for free. The only paid piece is your normal Claude usage.
+
+```
+your voice -> faster-whisper (local GPU) -> docs/meetings/<date>-daily-standup.md
+           -> claude -p + meeting-to-issues skill -> GitHub issues
+           -> Piper (local, optional) reads the summary back
+```
+
+### Setup on Windows (PowerShell, one time)
+
+Prerequisites: Python 3.10+, Git, the GitHub CLI (`gh auth login` done), and Claude Code. An NVIDIA GPU makes Whisper fast; without one it falls back to CPU.
+
+```powershell
+cd E:\Dev\Motorola\voice-ai-tpm-demo
+python -m venv .venv
+.\.venv\Scripts\Activate.ps1
+pip install -r scripts\requirements-voice.txt
+# GPU only: faster-whisper needs the CUDA 12 cuBLAS and cuDNN 9 libraries
+pip install nvidia-cublas-cu12 "nvidia-cudnn-cu12==9.*"
+```
+
+The first run downloads the Whisper model (large-v3 is about 3 GB). Use `--model medium` or `--model small` on a smaller GPU.
+
+The script adds the pip-installed CUDA libraries to the DLL path on Windows, so no PATH edits are needed.
+
+Optional read-back with Piper: download the Piper Windows release and one English voice (`.onnx` plus its `.json`) into `voices\`, put `piper.exe` on PATH, then:
+
+```powershell
+$env:PIPER_MODEL = "E:\Dev\Motorola\voice-ai-tpm-demo\voices\en_US-lessac-medium.onnx"
+```
+
+### Run it
+
+```powershell
+python scripts\voice_standup.py                      # record, press Enter to stop
+python scripts\voice_standup.py --plan-first         # Claude shows the issues before creating
+python scripts\voice_standup.py --speak              # read the summary back
+python scripts\voice_standup.py --text scripts\sample-standup.txt   # no mic, no Whisper
+```
+
+`scripts\reset-demo.ps1` puts the repo back to the start of the demo.

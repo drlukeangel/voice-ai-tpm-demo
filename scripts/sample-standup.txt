@@ -1,0 +1,6 @@
+Quick standup, Wednesday.
+Dev here, I tested the first headset on the band three audio, accuracy went from seventy eight to eighty eight percent. Second headset tomorrow.
+Priya, offline confirm flow is about half done, still on track for the eighteenth.
+Ren, retention change is merged, the delete job is in review. Test environment is still flaky, I'm escalating to the platform team today.
+Luke, vendor agreed to ship ten handhelds early, they land Monday.
+We still need someone to own tech support for pilot week one. Maya said she'll find an owner by Friday.
