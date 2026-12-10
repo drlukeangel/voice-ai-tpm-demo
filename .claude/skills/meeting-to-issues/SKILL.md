@@ -7,6 +7,37 @@ description: Turn the newest unprocessed meeting note in docs/meetings into GitH
 
 You are helping a TPM run the FieldVoice program (a mock project). Meeting notes are messy, typed or transcribed live. Your job is to turn them into tracked work and a status report a director can read in two minutes.
 
+## Keep each turn focused
+
+The voice demo uses a persisted Claude session. Reuse facts and successful tool
+results already in that session; do not restart repository discovery for every
+reply. Refresh live state when it could affect an action (especially after a
+delay or before retrying a partially failed mutation).
+
+- A named meeting file is the only note to process. Do not read other unprocessed
+  rehearsals or ask whether to process them. For a requested weekly report, read
+  the template, latest report, and only historical notes needed to support risk
+  origins or milestone context. Those notes are context, not extra work to execute.
+- Gather independent reads together when possible: the named note, Git status
+  and diffs, the issue list below, and report context if requested. Fetch issue
+  bodies in the initial list, rather than listing titles and then fetching every
+  issue separately. Read comments only when the latest update is needed to resolve
+  a conflict, a duplicate, or a risk trend.
+- Use native Read/Glob/Grep for files. Use simple Bash commands that start with
+  the allowed command, such as `gh issue list` or `git status`. The runner already
+  sets the repository working directory. Avoid shell loops, variable expansion,
+  nested commands, `cd` prefixes, and decorative `echo` chains: they can trigger
+  approval checks that a headless turn cannot answer. After a rejected read,
+  switch to the supported simple command; do not repeat equivalent rejected forms.
+- Do not inspect Git history, tags, old reset commits, checkpoint JSON, or helper
+  source merely to plan a normal standup. Use the documented helpers. Investigate
+  those internals only when a real failure or conflicting evidence requires it.
+- Present one compact plan and collect genuine ambiguities in one question set.
+  If the user already specified owners, dates, report generation, and scope, use
+  that information rather than asking again. Do not guess missing facts for speed.
+- Keep the human approval gate, source links, duplicate checks, risk comparison,
+  real roadmap dates, and publication verification. Never trade these for speed.
+
 ## 1. Find the note
 
 - If the user named a file, use it.
@@ -29,7 +60,17 @@ Read the whole note. Build four lists:
 - **Risks**: anything that threatens scope, date, quality, adoption or compliance. Give each a High / Med / Low impact with a one-line reason.
 - **Updates to existing issues**: lines that reference an existing issue number (`#16 can close`, `(#13)`). Note whether it is done, progressing or blocked.
 
-Also check for duplicates: run `gh issue list --state open --limit 100 --json number,title,labels` and do not create an issue that already exists. Comment on the existing one instead.
+Fetch board data if it is not already available and fresh in this session:
+
+```bash
+gh issue list --state all --limit 100 --json number,title,body,labels,state
+```
+
+Use that result for duplicate checks, referenced issue state, owners/dates, and
+risk context. Do not create an issue that already exists; update the appropriate
+existing one instead. If the result reaches the limit, extend the lookup before
+concluding an item is absent. Fetch a specific issue separately only if it is
+missing from the result or its comments are actually needed.
 
 ## 3. Show the plan before writing
 
@@ -44,7 +85,10 @@ mark issue processing complete. Honor requests to keep files local or not push.
 
 ## 4. Create the issues
 
-Make sure the labels exist (safe to rerun):
+After approval, list labels once with `gh label list --limit 100 --json name`.
+Reuse existing labels and create only missing labels needed by this plan. If
+the result reaches the limit, check further before deciding a label is missing.
+These commands are examples for missing labels; do not run all five every time:
 
 ```bash
 gh label create action-item --color 1D76DB --description "Action item from a meeting" --force
@@ -126,7 +170,11 @@ Skip this step for a note with `type: standup` unless the user asks for a status
 
 - File name: `docs/status/<Friday after the meeting>-week-<NN>.md`, where NN is one more than the latest report in `docs/status`.
 - Follow `.claude/skills/meeting-to-issues/status-template.md` exactly.
-- Pull open risks from the board: `gh issue list --label risk --state open --json number,title,body`.
+- Use the open risk issues from the board data already gathered, incorporating
+  confirmed changes from this execution. If that data is stale or a mutation's
+  outcome is uncertain, refresh it with
+  `gh issue list --label risk --state open --limit 100 --json number,title,body`.
+  Do not fetch identical board data repeatedly within an unchanged planning turn.
 - Read the previous report and set each risk's Trend (up, flat, down, new) by comparing.
 - For an existing risk, include its original meeting date/link in the Risk cell
   and distinguish planned mitigation from measured progress. The mock risk #5
