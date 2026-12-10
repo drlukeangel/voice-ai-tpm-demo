@@ -49,6 +49,13 @@ class PlanConversationTests(unittest.TestCase):
                 self.assertEqual(len(calls), 1)
                 self.assertEqual(spoken, [])
 
+    def test_claude_uses_sonnet_for_initial_and_resumed_turns(self):
+        calls, _, _, _ = self.run_conversation(["Explain the plan.", "quit"])
+        for call in calls:
+            command = call.args[0]
+            self.assertIn("--model", command)
+            self.assertEqual(command[command.index("--model") + 1], "sonnet")
+
     def test_failed_reply_is_not_spoken_or_automatically_retried(self):
         results = [
             subprocess.CompletedProcess([], 0, "SUMMARY:\nReady.", ""),

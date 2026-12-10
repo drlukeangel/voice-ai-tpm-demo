@@ -154,9 +154,38 @@ belong to `v0.2 - Demo readiness`, planned for Dec 22, 2026, ahead of the Jan 11
 Dec 21 and Tom's spoken-summary test Dec 22. Use the spoken note's actual dates;
 do not rewrite historical meeting notes or publish GitHub Releases/tags.
 
-## 5. Mark the note processed
+## 5. Organize the meeting note and mark it processed
 
-In the note's front matter set `processed: true`. Append:
+After approved issue processing, make a voice-transcript note readable as meeting
+notes in the same edit that marks it processed. Do not perform this rewrite while
+plan-first is awaiting execution approval or during a report-only request.
+Use the transcript already read; no separate
+model call, template, or additional approval is needed.
+
+- Preserve the original front matter and meeting heading. Set `processed: true`
+  only after completing issue processing, including an approved no-action result.
+- Before the issue links, add `## Updates by owner` and a `### <Name>` section for
+  each explicitly identified owner with relevant updates. Summarize what they
+  completed, what they will do next, due dates, and blockers when actually stated.
+  Use concise bullets and distinguish completed work from planned work.
+- A named task owner is not necessarily the speaker. Do not invent speaker
+  identity or assign work based only on team roles. Use `### Unassigned` for work
+  with no clear owner; keep ambiguous names unresolved until clarified.
+- Put shared updates under `## General updates`. If the only news is that everyone
+  is out sick and there are no updates, say that here; do not manufacture individual
+  owner sections, tasks, or risks. Include decisions/risks under relevant owner
+  sections or separate headings when that makes the note clearer. Preserve every
+  substantive update, and omit empty headings.
+- Then include `## Issues created` and, when applicable, `## Issues updated`, with
+  actual issue numbers/titles and outcomes. If none, state that no issues were
+  created or updated. Do not claim a failed action succeeded.
+- Move the original `## Transcript` section to the very bottom, BELOW all issue
+  links. Preserve its existing text/bullets verbatim as the source record, even
+  when the readable summary corrects wording using the user's clarifications.
+  On a follow-up, update existing sections rather than duplicating them.
+
+For already structured typed notes, retain their existing owner/topic sections;
+do not invent a transcript. In either format, link actual workflow results:
 
 ```markdown
 ## Issues created

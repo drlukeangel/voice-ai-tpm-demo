@@ -151,11 +151,20 @@ python scripts\voice_standup.py --model large-v3 --plan-first --speak
 
 Changing Whisper models affects transcription, not Claude's planning or GitHub
 updates. Exact timings depend on the machine, audio, and model cache.
+The script explicitly selects **Claude Sonnet** using the Claude CLI's `sonnet`
+alias on both initial and resumed turns. This overrides the CLI's default model
+for this workflow; the script's own `--model` argument still selects only Whisper.
 
 Speak the standup, then **press Enter to stop recording**. Include
 **"Update this week's status report too"** if you want a report: standups otherwise
 skip weekly report generation. The complete read-aloud text is in
 [scripts/sample-standup.txt](scripts/sample-standup.txt).
+
+The initial saved note contains the raw transcript. After approved processing,
+Claude organizes the readable updates by owner, followed by created/updated issue
+links, with the original transcript preserved at the bottom. Unowned work stays
+unassigned; a no-update standup gets a general update instead of invented tasks.
+`--no-claude` leaves the raw transcript note as-is.
 
 After the plan is displayed and read aloud, wait for `You:` and type your reply.
 Each reply continues the same Claude session; entering this mode does not approve

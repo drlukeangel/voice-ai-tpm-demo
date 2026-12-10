@@ -251,6 +251,10 @@ def run_claude(note: Path, auto: bool, *, session_id: str | None = None,
     # prompt/skill instructions, NOT by a read-only subprocess sandbox.
     cmd = [
         claude, "-p", prompt,
+        # Select Claude Sonnet explicitly on every turn, including --resume.
+        # This is independent of args.model, which chooses the local Whisper
+        # transcription model. The alias tracks the CLI's current Sonnet model.
+        "--model", "sonnet",
         "--permission-mode", "acceptEdits",
         "--allowedTools", "Read", "Edit", "Write", "Glob", "Grep",
         "Bash(gh issue:*)", "Bash(gh label:*)", "Bash(git status:*)", "Bash(git diff:*)",
