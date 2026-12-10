@@ -303,14 +303,16 @@ def speak_summary(output: str) -> None:
             print(f"Read-back failed: {err}. The text response is still available above.", file=sys.stderr)
 
 
-def run_plan_conversation(note: Path, spoken: bool) -> None:
-    """Keep the plan and subsequent terminal replies in one Claude session.
+def run_claude_conversation(note: Path, spoken: bool, *, auto: bool = False) -> None:
+    """Keep the initial request and terminal follow-ups in one Claude session.
 
     Args:
         note: Existing transcript note to discuss and optionally act upon.
         spoken: Whether to read each successful turn's summary aloud locally.
+        auto: True requests execution immediately; False starts with a plan that
+            requires approval. Both modes offer follow-up replies after a turn.
 
-    Creates one UUID, requests the initial plan, then waits at You: for actual
+    Creates one UUID, sends the initial request, then waits at You: for actual
     user text. Each nonblank reply resumes that exact session, retaining the
     plan, questions, and approval context. Entering the loop or pressing an
     empty Enter does not approve anything. The user's reply can approve work,
@@ -324,7 +326,7 @@ def run_plan_conversation(note: Path, spoken: bool) -> None:
     session_id = str(uuid.uuid4())
     print(f"Claude session: {session_id}")
     try:
-        output = run_claude(note, auto=False, session_id=session_id)
+        output = run_claude(note, auto=auto, session_id=session_id)
     except RuntimeError as err:
         sys.exit(str(err))
     except KeyboardInterrupt:
@@ -336,10 +338,10 @@ def run_plan_conversation(note: Path, spoken: bool) -> None:
         except KeyboardInterrupt:
             print(f"\nStopped. Resume later with: claude --resume {session_id}")
             return
-    print("Reply below to answer questions or request changes. Type quit or exit to finish.")
+    print("\nClaude's response is complete. Enter a follow-up message below, or type quit to finish.")
     while True:
         try:
-            reply = input("You: ").strip()
+            reply = input("You (follow-up, or quit/exit to finish): ").strip()
             if reply.lower() in {"quit", "exit", "/quit", "/exit"}:
                 break
             if not reply:
@@ -458,10 +460,27 @@ def main() -> None:
     finally:
         # Record partial progress even when the conversation fails or exits.
         # Reset compares against this checkpoint to detect later unrelated work.
+        # This network read happens AFTER the spoken summary. Without a visible
+        # message the demo looks stuck, even though saving needs no input.
+        print("\nSaving reset checkpoint from GitHub. Please wait; no exit command is needed...", flush=True)
         try:
             demo_state.finish(REPO)
+        except KeyboardInterrupt:
+            # Ctrl+C must not produce a misleading crash after published work.
+            # Saving is atomic, so the previous checkpoint remains available,
+            # but it may not include this run's latest changes until refreshed.
+            print("\nCheckpoint saving interrupted. Published changes were not rolled back.\n"
+                  "Before editing files or resetting, finish saving with:\n"
+                  "  python scripts/demo_state.py finish", file=sys.stderr)
+            raise SystemExit(130) from None
         except (RuntimeError, OSError, ValueError) as err:
-            print(f"Could not checkpoint demo changes for reset: {err}", file=sys.stderr)
+            print(f"Could not checkpoint demo changes for reset: {err}\n"
+                  "Published changes were not rolled back. Resolve the error, then run:\n"
+                  "  python scripts/demo_state.py finish", file=sys.stderr)
+            raise SystemExit(1) from None
+        else:
+            print("Reset checkpoint saved.", flush=True)
+    print("Done. Returning to the terminal.", flush=True)
 
 
 def execute(args: argparse.Namespace) -> None:
@@ -471,12 +490,13 @@ def execute(args: argparse.Namespace) -> None:
     --audio, or record and transcribe the microphone. Reject an empty transcript
     before writing a note, and print the transcript so the user can inspect it.
 
-    Always save the note first. --no-claude then returns; --plan-first enters
-    the persistent conversation; the default sends a single execution request
-    to Claude. --speak reads successful Claude summaries in either Claude path.
+    Always save the note first. --no-claude then returns; otherwise enter a
+    persistent conversation. --plan-first requests approval before execution;
+    the default requests immediate execution. Both modes accept follow-ups or
+    quit after the response. --speak reads each successful Claude summary.
 
     Returns nothing. Input/recording/transcription errors propagate; empty text
-    and one-shot Claude failures exit with a message. Baseline management is
+    and initial Claude failures exit with a message. Baseline management is
     deliberately left to main(), which wraps this entire sequence in recovery
     bookkeeping rather than mixing checkpoint logic into each stage.
     """
@@ -494,15 +514,7 @@ def execute(args: argparse.Namespace) -> None:
     note = write_note(transcript, args.title, args.date)
     if args.no_claude:
         return
-    if args.plan_first:
-        run_plan_conversation(note, spoken=args.speak)
-        return
-    try:
-        output = run_claude(note, auto=True)
-    except RuntimeError as err:
-        sys.exit(str(err))
-    if args.speak:
-        speak_summary(output)
+    run_claude_conversation(note, spoken=args.speak, auto=not args.plan_first)
 
 
 if __name__ == "__main__":

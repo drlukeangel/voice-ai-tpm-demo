@@ -18,7 +18,7 @@ Open in this order, so you can tab between them:
 3. The repo's **Issues** tab in the browser, filtered to open issues
 4. `docs/status/2026-12-04-week-04.md` in a second editor tab
 
-Backup if the live run stalls: `python scripts\voice_standup.py --text scripts\sample-standup.txt --plan-first --speak` works with no mic and no GPU transcription.
+Backup if the live run stalls: `python scripts\voice_standup.py --text scripts\sample-standup.md --plan-first --speak` works with no mic and no GPU transcription.
 
 ## 1. Set it up (1 minute)
 
@@ -100,7 +100,7 @@ python scripts\voice_standup.py --model large-v3 --plan-first --speak
 
 ### Sample standup text
 
-Read [scripts/sample-standup.txt](scripts/sample-standup.txt) aloud. It contains the
+Read [scripts/sample-standup.md](scripts/sample-standup.md) aloud. It contains the
 complete mock update: close issues 16 and 18, add Luke's December 21 microphone
 checklist and Tom's December 22 summary test, update existing risk 5 without
 claiming measured improvement, and add the distinct single-headset-model risk

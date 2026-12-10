@@ -158,7 +158,7 @@ for this workflow; the script's own `--model` argument still selects only Whispe
 Speak the standup, then **press Enter to stop recording**. Include
 **"Update this week's status report too"** if you want a report: standups otherwise
 skip weekly report generation. The complete read-aloud text is in
-[scripts/sample-standup.txt](scripts/sample-standup.txt).
+[scripts/sample-standup.md](scripts/sample-standup.md).
 
 The initial saved note contains the raw transcript. After approved processing,
 Claude organizes the readable updates by owner, followed by created/updated issue
@@ -176,16 +176,25 @@ Do not press Ctrl+C during that final save; it can interrupt the GitHub snapshot
 With `--speak`, each successful reply's summary is read aloud. The script prints
 a `claude --resume <session-id>` command for returning to the conversation later.
 
-For a one-shot run that requests execution without the initial approval pause:
+To request execution without the initial approval pause:
 
 ```powershell
 python scripts\voice_standup.py --model small --speak
 ```
 
 Omit "Show me the plan first" from the spoken text in this mode. The saved sample
-contains that sentence by default. Claude may still ask about ambiguous details;
-this one-shot mode does not provide the `You:` follow-up loop. Use `--plan-first`
-when you want to answer questions in the same terminal.
+may request a plan depending on its wording. Claude may still ask about ambiguous
+details. Both modes now keep the same conversation open after the response.
+At `You (follow-up, or quit/exit to finish):`, type another message to ask a
+question or request a change, or type `quit` and press Enter to finish.
+`--plan-first` controls initial approval, not whether follow-ups are available.
+
+After you type `quit`, the script prints `Saving reset checkpoint from GitHub`.
+It is finishing a network read, not waiting for an exit command. It then prints
+`Reset checkpoint saved` and `Done. Returning to the terminal.` and exits
+automatically. If you interrupt that save, it now exits without a traceback and
+shows `python scripts/demo_state.py finish` to complete the checkpoint before
+editing files or resetting. This recovery command does not rerun the meeting.
 
 Reuse a recording or bypass the microphone and Whisper entirely:
 
@@ -194,7 +203,7 @@ Reuse a recording or bypass the microphone and Whisper entirely:
 python scripts\voice_standup.py --audio "C:\path\to\standup.wav" --model small --plan-first --speak
 
 # Rehearse using the saved sample text.
-python scripts\voice_standup.py --text scripts\sample-standup.txt --plan-first --speak
+python scripts\voice_standup.py --text scripts\sample-standup.md --plan-first --speak
 
 # Transcribe and save a note only, without invoking Claude or changing GitHub.
 python scripts\voice_standup.py --audio "C:\path\to\standup.wav" --model small --no-claude

@@ -5,9 +5,18 @@ description: Turn the newest unprocessed meeting note in docs/meetings into GitH
 
 # Meeting notes to issues and weekly status
 
+<!-- Demo walkthrough: the YAML header above identifies this skill and describes
+when Claude should load it. The sections below are the workflow instructions.
+These HTML comments explain the design for someone reading the source; Markdown
+viewers hide them, but Claude can still see them when reading the raw file. -->
+
 You are helping a TPM run the FieldVoice program (a mock project). Meeting notes are messy, typed or transcribed live. Your job is to turn them into tracked work and a status report a director can read in two minutes.
 
 ## Keep each turn focused
+
+<!-- Purpose: reduce repeated discovery and avoid unsupported shell commands.
+This section bounds the context Claude gathers and reuses fresh session evidence.
+It exists to reduce latency without dropping approval, accuracy, or verification. -->
 
 The voice demo uses a persisted Claude session. Reuse facts and successful tool
 results already in that session; do not restart repository discovery for every
@@ -40,6 +49,11 @@ delay or before retrying a partially failed mutation).
 
 ## 1. Find the note
 
+<!-- Purpose: choose one source of truth before interpreting the meeting.
+A named file wins; otherwise the processed flag identifies pending work.
+Git inspection protects existing work, and baseline capture makes the demo
+repeatable. No source note or failed baseline means there is no safe next step. -->
+
 - If the user named a file, use it.
 - Otherwise list `docs/meetings/*.md` and pick the newest file whose front matter has `processed: false`.
 - If none are unprocessed, say so and stop.
@@ -52,6 +66,11 @@ delay or before retrying a partially failed mutation).
   Stop if baseline creation fails; do not proceed with mutations without it.
 
 ## 2. Extract
+
+<!-- Purpose: translate conversation into four kinds of tracked work: tasks,
+decisions, risks, and updates. Owners and dates come from evidence, not guesses.
+The live issue lookup catches duplicates and distinguishes creating new work
+from updating work that already exists. This stage gathers facts; it does not write. -->
 
 Read the whole note. Build four lists:
 
@@ -74,6 +93,11 @@ missing from the result or its comments are actually needed.
 
 ## 3. Show the plan before writing
 
+<!-- Purpose: separate interpretation from execution so the user can correct
+misheard names, missing owners, dates, or scope before anything is published.
+Prior explicit execution approval can satisfy this gate; a question cannot.
+The plan also exposes whole-repository publication, not just issue creation. -->
+
 Print one short table per list (title, owner, due, labels). Then ask: "Create these issues?" Wait for a yes, unless the user already said to go ahead without asking.
 
 Include the proposed local note/report paths and say that ALL repository changes
@@ -84,6 +108,11 @@ only planning. If the user requests only a report, skip issue mutations and do n
 mark issue processing complete. Honor requests to keep files local or not push.
 
 ## 4. Create the issues
+
+<!-- Purpose: carry out the approved plan using consistent titles, labels, and
+source links. These conventions make the board searchable and traceable back
+to the meeting. Decisions are closed records; tasks/risks remain tracked work.
+Existing issues get updates instead of duplicates, and failures must stay visible. -->
 
 After approval, list labels once with `gh label list --limit 100 --json name`.
 Reuse existing labels and create only missing labels needed by this plan. If
@@ -124,6 +153,11 @@ For updates to existing issues, add a comment with what the note says (`gh issue
 
 ### Add issues to the release roadmap and set real date fields
 
+<!-- Purpose: connect issue content to the actual GitHub Project visualization.
+A due date in an issue body alone does not draw a Gantt bar. The helper writes
+Start date, Target date, Release, and Status fields. Risk labels select the risk
+view. Existing work retains its schedule/release when its state changes. -->
+
 Use the existing project https://github.com/users/drlukeangel/projects/6/views/1.
 Monthly Roadmap excludes `risk`; Monthly Risks at
 https://github.com/users/drlukeangel/projects/6/views/4 includes only `risk`.
@@ -155,6 +189,11 @@ Dec 21 and Tom's spoken-summary test Dec 22. Use the spoken note's actual dates;
 do not rewrite historical meeting notes or publish GitHub Releases/tags.
 
 ## 5. Organize the meeting note and mark it processed
+
+<!-- Purpose: produce a readable record of who owns each update, not merely a
+transcript dump. Issue links connect the narrative to execution, while the raw
+transcript remains underneath as evidence. The processed flag prevents normal
+newest-unprocessed selection from choosing this completed note again. -->
 
 After approved issue processing, make a voice-transcript note readable as meeting
 notes in the same edit that marks it processed. Do not perform this rewrite while
@@ -195,6 +234,11 @@ do not invent a transcript. In either format, link actual workflow results:
 
 ## 6. Write the weekly status report
 
+<!-- Purpose: turn the meeting and board into a leadership-facing summary using
+status-template.md as the output structure. Comparing with the prior report
+shows risk trends rather than a disconnected list. The status rules tie colors
+to schedule evidence. Standups only generate this report when explicitly asked. -->
+
 Skip this step for a note with `type: standup` unless the user asks for a status report. Standups feed the board; the weekly sync feeds the report.
 
 - File name: `docs/status/<Friday after the meeting>-week-<NN>.md`, where NN is one more than the latest report in `docs/status`.
@@ -217,6 +261,12 @@ Skip this step for a note with `type: standup` unless the user asks for a status
 - Plain language. No em dashes. No jargon a director would have to ask about.
 
 ## 7. Commit all repository changes and push
+
+<!-- Purpose: publish the Markdown records and other approved repository changes.
+Issue changes are already remote; Git push is what publishes local files.
+The staged diff is reviewed, a normal commit preserves history, and a normal
+push avoids rewriting shared history. Checkpointing records what actually
+happened so reset can handle full, partial, or local-only execution later. -->
 
 After approved execution, publish the entire repository, not just generated notes
 and reports. The user explicitly wants all local changes included. Do not ask for
@@ -243,6 +293,10 @@ to keep work local or not push.
    Also checkpoint approved local-only work when the user requested no push.
 
 ## 8. Wrap up
+
+<!-- Purpose: give the user an evidence-based receipt: actual issues, report,
+and publication state. This distinguishes a proposed action from a saved file
+or a successful push, and makes any remaining failure clear before the turn ends. -->
 
 Show the user:
 - the issue numbers created and updated
