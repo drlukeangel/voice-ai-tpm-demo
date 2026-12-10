@@ -2,6 +2,12 @@
 
 > **This is a mock project built for an interview demo.** The company, team, numbers and meetings are all made up. Nothing here comes from a real employer or customer.
 
+![FieldVoice flow: speak an update, transcribe locally with Whisper, process it through Python and Claude Sonnet using a reusable skill, optionally review and approve, update GitHub tasks, roadmap, risks and Markdown reports, then hear a local Piper summary and ask follow-up questions.](docs/assets/fieldvoice-flow.png)
+
+**Say it. Track it. Hear it back.** Whisper and Piper run locally; Claude and
+GitHub use your authenticated CLIs. Weekly reports are generated when requested
+for standups, or as part of weekly-sync processing.
+
 ## What this repo shows
 
 How I run a program with an AI assistant in the loop:
@@ -91,9 +97,54 @@ your voice -> faster-whisper (local GPU) -> docs/meetings/<date>-daily-standup.m
 
 ### Setup on Windows (PowerShell, one time)
 
-Not installed by pip, so set these up first: Python 3.10+, Git, the GitHub CLI (run `gh auth login`), Claude Code, and the NVIDIA driver if you have an NVIDIA GPU. Without a GPU, Whisper falls back to CPU.
+Install Python 3.10+, Git, the GitHub CLI (`gh`), Claude Code (`claude`), and the
+NVIDIA driver if you have an NVIDIA GPU. These are not installed by pip.
+Without a GPU, Whisper falls back to CPU.
 
-Then one command installs every Python package, including the CUDA libraries Whisper uses:
+#### 1. Sign in to GitHub and Claude before launching the demo
+
+Run these interactively in PowerShell and complete the sign-in prompts:
+
+```powershell
+# GitHub account for issues, project updates, and HTTPS Git pushes.
+gh auth login --hostname github.com --git-protocol https --scopes project
+gh auth setup-git --hostname github.com
+gh auth status --active --hostname github.com
+
+# Claude account/provider access for the headless Claude Code process.
+claude auth login
+claude auth status
+```
+
+For the normal Claude account login, use `claude auth login` above. If you use
+an API-key or other supported provider configuration instead, configure and
+verify that access in Claude Code before running this script. Signing into a
+website alone does not configure the CLI. You can launch `claude` interactively
+to confirm it works, then exit it before starting the voice demo.
+
+**The demo assumes the CLIs are already authenticated.** Python launches the
+installed `claude` command; the workflow uses `gh` and `git` for GitHub operations.
+These processes inherit your terminal environment and existing CLI configuration.
+The Python script does not store passwords/tokens, sign you in, switch accounts,
+or isolate account access. Claude authentication and GitHub authentication are
+separate; use the status commands above to verify the intended accounts. If you
+have multiple GitHub accounts, `gh auth switch` selects the active one.
+
+The GitHub account needs write access to the target repository and its Project;
+the `project` scope enables Project operations for the normal GitHub CLI login.
+The supplied helpers target this demo's repository and Project 6. Public access
+lets others read them, but does not grant permission to edit them. When adapting
+the demo to your own repository/project, update those targets and authenticate
+with an account that can modify them.
+
+The commands above configure HTTPS Git authentication through `gh`. If your
+remote uses SSH instead, configure its SSH key separately. Git's commit name and
+email identify the author; they are not login credentials. Keep authentication
+in your CLI/provider configuration, not in meeting notes or repository files.
+
+#### 2. Install the Python dependencies
+
+Install the Python packages, including the CUDA libraries Whisper uses:
 
 ```powershell
 cd E:\dev\Motorola
