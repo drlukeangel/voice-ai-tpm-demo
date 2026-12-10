@@ -1,4 +1,10 @@
-"""Voice standup -> meeting note -> GitHub issues, all local except Claude.
+"""Voice standup -> meeting note -> GitHub issues.
+
+Demo walkthrough: microphone/file -> local Whisper -> Markdown note -> Claude
+plan and approval -> GitHub updates -> optional local Piper spoken summary.
+Audio transcription and speech synthesis run locally; Claude and GitHub use
+remote services. The meeting-to-issues skill supplies the workflow policy,
+while this script handles audio, files, subprocesses, and terminal replies.
 
 Record a spoken standup (or read an audio or text file), transcribe it on your
 own GPU with Whisper, save it as a dated Markdown note in docs/meetings, then
@@ -36,10 +42,24 @@ else:
 REPO = Path(__file__).resolve().parent.parent
 MEETINGS = REPO / "docs" / "meetings"
 SAMPLE_RATE = 16_000
+# Mono 16 kHz is sufficient for speech recognition and keeps recordings small.
 
 
 def record_until_enter() -> Path:
-    """Record from the default mic until the user presses Enter."""
+    """Capture one spoken standup and return the saved WAV's path.
+
+    Inputs: no arguments; uses the operating system's default microphone and
+    waits for Enter on stdin. Audio is mono, 16 kHz, collected in memory while
+    the user speaks. The sounddevice callback supplies successive audio chunks.
+
+    Output/side effects: writes a timestamped WAV in the system temporary
+    directory, prints its location/duration, and returns a Path for transcribe().
+    If no chunks arrived, writes one silent sample instead of concatenating an
+    empty list. Device, input, and file errors propagate to the caller.
+
+    Demo talking point: recording and transcription are separate stages, so a
+    saved recording can be reused with --audio without recording another take.
+    """
     import numpy as np
     import sounddevice as sd
     import soundfile as sf
@@ -47,10 +67,21 @@ def record_until_enter() -> Path:
     chunks: list = []
 
     def callback(indata, frames, time, status):  # noqa: ARG001
+        """Copy one audio buffer into this recording's in-memory chunk list.
+
+        sounddevice invokes this on its audio thread. indata contains sample
+        values; frames, time, and status are callback metadata required by the
+        library's signature but unused here. Return nothing and keep work small:
+        no transcription, disk writes, or terminal interaction on this thread.
+        """
+        # PortAudio reuses its input buffer. Copy each chunk before returning
+        # so later callbacks cannot overwrite audio we have already collected.
         chunks.append(indata.copy())
 
     print("Recording. Talk through the standup, then press Enter to stop.")
     with sd.InputStream(samplerate=SAMPLE_RATE, channels=1, dtype="float32", callback=callback):
+        # Audio arrives on the callback thread while the terminal waits here.
+        # Leaving the context closes the stream before we assemble the WAV.
         input()
     audio = np.concatenate(chunks, axis=0) if chunks else np.zeros((1, 1), dtype="float32")
     out = Path(tempfile.gettempdir()) / f"standup-{dt.datetime.now():%Y%m%d-%H%M%S}.wav"
@@ -60,7 +91,17 @@ def record_until_enter() -> Path:
 
 
 def add_cuda_dlls() -> None:
-    """On Windows, let Python find the CUDA libraries installed by pip (nvidia-* wheels)."""
+    """Make pip-installed NVIDIA libraries discoverable in this process.
+
+    Inputs/output: no arguments and no return value. On Windows, searches the
+    installed nvidia namespace for cuBLAS and cuDNN bin/lib directories, then
+    registers existing directories and prepends them to this process's PATH.
+    Other operating systems, or a missing nvidia package, are a no-op.
+
+    This prepares library lookup before Whisper initializes its GPU backend;
+    it does not install drivers, download CUDA, or prove the GPU is usable.
+    It changes process configuration only, not the persistent Windows PATH.
+    """
     if sys.platform != "win32":
         return
     try:
@@ -76,17 +117,44 @@ def add_cuda_dlls() -> None:
 
 
 def transcribe(audio: Path, model_name: str) -> str:
-    """Transcribe with faster-whisper on the GPU, falling back to CPU."""
+    """Turn an existing audio file into English text using local Whisper.
+
+    Args:
+        audio: Path to the recording or a file supplied through --audio.
+        model_name: faster-whisper model name/path, such as large-v3. Named
+            models may download weights on first use; inference runs locally.
+
+    Returns:
+        Nonempty segment text joined with newlines, without timestamps. May
+        return an empty string when no speech is recognized; execute() checks it.
+
+    Attempts CUDA float16, then CUDA int8, then CPU int8. Each attempt constructs
+    a model with that configuration. GPU-attempt exceptions trigger fallback;
+    a final CPU failure propagates rather than claiming transcription succeeded.
+    Voice activity detection (VAD) filters non-speech portions before recognition.
+    """
     add_cuda_dlls()
     from faster_whisper import WhisperModel
 
     def run(device: str, compute_type: str) -> str:
+        """Perform one complete inference attempt with a specific backend.
+
+        device selects cuda or cpu; compute_type selects numerical precision.
+        The enclosing function supplies audio and model_name. Consume all lazy
+        segments and return cleaned text so decoding/inference errors are raised
+        inside this attempt and handled by transcribe()'s fallback policy.
+        """
         model = WhisperModel(model_name, device=device, compute_type=compute_type)
         segments, _info = model.transcribe(str(audio), language="en", vad_filter=True)
+        # Segments are lazy: consuming them performs the actual inference.
+        # Keep consumption inside run() so failures reach the fallback handler.
         return "\n".join(seg.text.strip() for seg in segments if seg.text.strip())
 
     print(f"Transcribing with Whisper '{model_name}' on the GPU...")
     last_err: Exception | None = None
+    # Try GPU half precision, then GPU integer quantization, then CPU int8.
+    # This improves hardware compatibility; it cannot repair a decoder/package
+    # incompatibility shared by all devices (for example an incompatible PyAV).
     for compute_type in ("float16", "int8"):
         try:
             return run("cuda", compute_type)
@@ -97,10 +165,28 @@ def transcribe(audio: Path, model_name: str) -> str:
 
 
 def write_note(transcript: str, title: str, date: dt.date) -> Path:
+    """Persist the transcript as a new, unprocessed Markdown meeting note.
+
+    Args:
+        transcript: Recognized speech or text supplied with --text.
+        title: Human-readable meeting title, also used to build the filename.
+        date: Meeting date used in the filename, heading, and front matter.
+
+    Returns the path written under docs/meetings. Creates that directory if
+    needed and appends -2, -3, etc. when a filename already exists. Nonblank
+    transcript lines become Markdown bullets; this does not extract tasks yet.
+
+    Front matter tells the skill this is a standup with processed: false.
+    Weekly reports are governed by the skill and the user's explicit request,
+    not generated by this function. File-writing errors propagate to the caller.
+    """
+    # The note is the durable handoff to Claude, not an already-approved action
+    # list. The skill later marks it processed only after approved execution.
     MEETINGS.mkdir(parents=True, exist_ok=True)
     slug = re.sub(r"[^a-z0-9]+", "-", title.lower()).strip("-") or "standup"
     path = MEETINGS / f"{date.isoformat()}-{slug}.md"
     n = 2
+    # Repeated rehearsals on the same date get a suffix; never overwrite a take.
     while path.exists():
         path = MEETINGS / f"{date.isoformat()}-{slug}-{n}.md"
         n += 1
@@ -124,6 +210,27 @@ def write_note(transcript: str, title: str, date: dt.date) -> Path:
 
 def run_claude(note: Path, auto: bool, *, session_id: str | None = None,
                reply: str | None = None) -> str:
+    """Run one Claude CLI turn and return its printed text response.
+
+    Args:
+        note: Saved meeting note inside REPO, referenced in the initial prompt.
+        auto: On the initial turn, True requests execution; False requests a
+            plan that waits for explicit approval before workflow mutations.
+        session_id: Optional UUID; starts that session on the initial turn and
+            resumes it for a reply. The conversation loop always provides one.
+        reply: None for the initial prompt, otherwise the user's terminal text.
+            Follow-ups rely on saved context rather than repeating the note.
+
+    Runs in the repository so Claude can find the skill and project files.
+    Captures and prints stdout after completion, then returns it for read-back.
+    The permitted tools support approved issue/file/project changes and Git
+    publication; this function can therefore cause remote mutations through
+    Claude. Approval policy is expressed in the prompt and skill instructions.
+
+    Missing CLI exits with guidance. Launch failures or nonzero exit codes raise
+    RuntimeError. A failed turn is not proof that no changes occurred, so callers
+    must not blindly retry it. This function never reads terminal replies itself.
+    """
     claude = shutil.which("claude")
     if not claude:
         sys.exit("Claude Code CLI not found on PATH. Install it, then rerun, or use --no-claude.")
@@ -134,8 +241,14 @@ def run_claude(note: Path, auto: bool, *, session_id: str | None = None,
         "Ask any questions in your response; I can reply in the next turn."
     )
     summary_instruction = "End with a three-sentence spoken summary under a line that says SUMMARY:."
+    # Initial turns include the source note and approval policy. Follow-ups send
+    # the user's actual answer into the saved session rather than rebuilding a
+    # plan from scratch or treating entry into this loop as approval.
     prompt = (f"{reply}\n\n{summary_instruction}" if reply is not None else
               f"Use the meeting-to-issues skill on {rel}. {go} {summary_instruction}")
+    # These tools enable the approved workflow, including the user's requested
+    # whole-repository commit and normal push. Plan-first is enforced by the
+    # prompt/skill instructions, NOT by a read-only subprocess sandbox.
     cmd = [
         claude, "-p", prompt,
         "--permission-mode", "acceptEdits",
@@ -148,9 +261,13 @@ def run_claude(note: Path, auto: bool, *, session_id: str | None = None,
         "Bash(python scripts/project_sync.py:*)",
     ]
     if session_id:
+        # Use our UUID for the first turn and resume that exact conversation on
+        # subsequent turns; "continue latest" could pick up an unrelated chat.
         cmd += ["--resume" if reply is not None else "--session-id", session_id]
     print("Running Claude Code with the meeting-to-issues skill...\n")
     try:
+        # Python owns terminal input. Claude receives its prompt as an argument
+        # and must not compete for stdin. Output is displayed after each turn.
         result = subprocess.run(cmd, cwd=REPO, stdin=subprocess.DEVNULL,
                                 capture_output=True, text=True, encoding="utf-8")
     except OSError as err:
@@ -162,6 +279,18 @@ def run_claude(note: Path, auto: bool, *, session_id: str | None = None,
 
 
 def speak_summary(output: str) -> None:
+    """Extract a short spoken response from Claude's full terminal output.
+
+    Takes the text after the first SUMMARY: marker, or the last 600 characters
+    if the marker is absent. Empty text is skipped. Delegates local synthesis
+    and playback to speak(); it does not generate or rewrite the summary.
+
+    Returns nothing. Reports OS/subprocess read-back failures without losing
+    the displayed text or stopping the conversation. KeyboardInterrupt is left
+    for the conversation loop to handle as an explicit user interruption.
+    """
+    # Read the concise requested summary, rather than narrating the whole plan.
+    # A bounded fallback still provides read-back if Claude omits the marker.
     summary = output.split("SUMMARY:", 1)[-1].strip() if "SUMMARY:" in output else output[-600:]
     if summary:
         try:
@@ -171,7 +300,23 @@ def speak_summary(output: str) -> None:
 
 
 def run_plan_conversation(note: Path, spoken: bool) -> None:
-    """Keep terminal replies attached to this plan's persisted Claude session."""
+    """Keep the plan and subsequent terminal replies in one Claude session.
+
+    Args:
+        note: Existing transcript note to discuss and optionally act upon.
+        spoken: Whether to read each successful turn's summary aloud locally.
+
+    Creates one UUID, requests the initial plan, then waits at You: for actual
+    user text. Each nonblank reply resumes that exact session, retaining the
+    plan, questions, and approval context. Entering the loop or pressing an
+    empty Enter does not approve anything. The user's reply can approve work,
+    ask a question, or revise the plan.
+
+    Returns after quit/exit (including slash forms), EOF, or interruption.
+    An initial Claude failure exits; a later failure is printed and leaves the
+    prompt available without automatic replay. Prints a CLI resume command on
+    normal exit so the persisted conversation can be reopened later.
+    """
     session_id = str(uuid.uuid4())
     print(f"Claude session: {session_id}")
     try:
@@ -198,6 +343,8 @@ def run_plan_conversation(note: Path, spoken: bool) -> None:
             try:
                 output = run_claude(note, auto=False, session_id=session_id, reply=reply)
             except RuntimeError as err:
+                # A failed turn may already have made some remote changes.
+                # Do not automatically replay it and risk duplicate actions.
                 print(f"{err}\nNo automatic retry. You can enter another reply or quit.", file=sys.stderr)
                 continue
             if spoken:
@@ -209,12 +356,34 @@ def run_plan_conversation(note: Path, spoken: bool) -> None:
 
 
 def speak(text: str) -> None:
-    """Read aloud with Piper, including from terminals opened before setup."""
+    """Synthesize text with the selected local Piper voice and play the WAV.
+
+    Input: plain summary text. Finds the piper executable, falling back to the
+    piper_tts module in this Python installation. Resolves the ONNX model from
+    process PIPER_MODEL first, then the persistent Windows user setting when
+    absent. This permits existing terminals to discover a newly installed voice
+    without a PATH refresh; an explicit terminal override still takes priority.
+
+    Returns nothing. Writes standup-summary.wav in the temporary directory and
+    plays it with winsound on Windows, or aplay/afplay when available elsewhere.
+    Windows playback blocks until done. Missing configuration prints a skip
+    message; synthesis/Windows playback errors propagate to speak_summary().
+    On other systems an absent player leaves the WAV synthesized but unplayed,
+    and an external player's nonzero exit status is not raised here.
+
+    This stage uses no cloud TTS API and does not record the microphone. Voice
+    selection lives outside the repository, so demo reset does not change it.
+    """
     piper = shutil.which("piper")
     command = [piper] if piper else []
+    # Use this Python's installed module when an older terminal has not picked
+    # up the Scripts directory on PATH. No cloud TTS service is involved.
     if not command and importlib.util.find_spec("piper_tts") is not None:
         command = [sys.executable, "-m", "piper_tts"]
     model = os.environ.get("PIPER_MODEL")
+    # An explicit process override wins. Otherwise read the persistent Windows
+    # user setting directly: already-open shells do not refresh env vars when
+    # a voice is installed or selected. The model stays outside the repository.
     if not model and sys.platform == "win32":
         import winreg
 
@@ -228,6 +397,9 @@ def speak(text: str) -> None:
         print("Skipping read-back: install Piper and set PIPER_MODEL to a voice .onnx file.")
         return
     out = Path(tempfile.gettempdir()) / "standup-summary.wav"
+    # Synthesize a WAV first, then block until playback finishes so the spoken
+    # summary completes before the next You: prompt. Only this preview is reused;
+    # microphone recordings have separate timestamped filenames.
     subprocess.run(command + ["--model", model, "--output_file", str(out)], input=text, text=True, check=True)
     if sys.platform == "win32":
         import winsound
@@ -240,6 +412,21 @@ def speak(text: str) -> None:
 
 
 def main() -> None:
+    """Parse command-line options and manage the demo checkpoint lifecycle.
+
+    Inputs come from argv: --audio and --text are mutually exclusive, while no
+    source flag selects the microphone. Other flags control title/date, Whisper
+    model, Claude involvement, interactive planning, and spoken read-back.
+
+    --no-claude calls execute() directly for local note creation. Otherwise,
+    capture the pre-demo baseline BEFORE creating the note, then run execute().
+    A baseline failure stops the workflow. The finally block checkpoints actual
+    results even after errors or early exits, enabling later reset to recognize
+    partial changes. Checkpoint failures are reported rather than hidden.
+
+    Returns nothing on success; argument parsing and fatal setup errors may
+    exit the process. This function coordinates recovery; it never calls reset.
+    """
     p = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
     src = p.add_mutually_exclusive_group()
     src.add_argument("--audio", type=Path, help="audio file to transcribe instead of recording")
@@ -256,6 +443,8 @@ def main() -> None:
     if args.no_claude:
         execute(args)
         return
+    # Capture the baseline before even writing the transcript note. Reset can
+    # then remove this run's note as well as its approved GitHub/file changes.
     try:
         demo_state.begin(REPO)
     except (RuntimeError, OSError, ValueError) as err:
@@ -263,6 +452,8 @@ def main() -> None:
     try:
         execute(args)
     finally:
+        # Record partial progress even when the conversation fails or exits.
+        # Reset compares against this checkpoint to detect later unrelated work.
         try:
             demo_state.finish(REPO)
         except (RuntimeError, OSError, ValueError) as err:
@@ -270,6 +461,23 @@ def main() -> None:
 
 
 def execute(args: argparse.Namespace) -> None:
+    """Run the selected input-to-note-to-Claude path using parsed CLI options.
+
+    args is the Namespace created by main(). Read --text directly, transcribe
+    --audio, or record and transcribe the microphone. Reject an empty transcript
+    before writing a note, and print the transcript so the user can inspect it.
+
+    Always save the note first. --no-claude then returns; --plan-first enters
+    the persistent conversation; the default sends a single execution request
+    to Claude. --speak reads successful Claude summaries in either Claude path.
+
+    Returns nothing. Input/recording/transcription errors propagate; empty text
+    and one-shot Claude failures exit with a message. Baseline management is
+    deliberately left to main(), which wraps this entire sequence in recovery
+    bookkeeping rather than mixing checkpoint logic into each stage.
+    """
+    # All three inputs converge on the same note/Claude path. --text is useful
+    # for rehearsals; --audio reuses a recording without opening the microphone.
     if args.text:
         transcript = args.text.read_text(encoding="utf-8")
     else:

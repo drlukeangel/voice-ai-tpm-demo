@@ -1,4 +1,14 @@
-"""Save a pre-demo baseline and restore it without rewriting Git history."""
+"""Save a pre-demo baseline and restore it without rewriting Git history.
+
+Walkthrough: begin() captures file contents + issues/comments + roadmap fields;
+finish() records the state left by the demo; reset() compares live state against
+both snapshots before restoring the baseline with a new commit and normal push.
+
+This is a checkpoint-based rehearsal tool, not a general GitHub backup service.
+Changes made between begin and finish are considered part of the demo window.
+API operations are not atomic: the checkpoint is retained on failure so a reset
+can be reviewed and retried. Issue numbers and audit history cannot be rewound.
+"""
 from __future__ import annotations
 
 import argparse
@@ -21,6 +31,8 @@ def run(root: Path, *command: str, data=None, env=None) -> str:
 
 
 def snapshot_path(root: Path) -> Path:
+    # Keep operational state in Git's private directory, outside committed demo
+    # content. --git-path also resolves the correct location for a worktree.
     return (root / run(root, "git", "rev-parse", "--git-path", "fieldvoice-demo.json")).resolve()
 
 
@@ -29,6 +41,9 @@ def tree(root: Path) -> str:
     if run(root, "git", "ls-files", "-u"):
         raise RuntimeError("Resolve Git conflicts before starting or resetting the demo.")
     with tempfile.TemporaryDirectory(prefix="fieldvoice-index-") as directory:
+        # A separate index lets git add -A capture tracked AND new non-ignored
+        # files without disturbing the user's staging area. A tree records file
+        # contents, not staged-vs-unstaged intent; reset restores those contents.
         env = dict(os.environ, GIT_INDEX_FILE=str(Path(directory) / "index"))
         run(root, "git", "read-tree", "HEAD", env=env)
         run(root, "git", "add", "-A", env=env)
@@ -118,6 +133,8 @@ def restore_project(root: Path, before: dict, current: dict):
 
 
 def issues(root: Path, repo: str) -> dict:
+    # GitHub's REST issues endpoint also returns pull requests. Exclude them:
+    # this demo must never interpret a PR as an issue to restore or delete.
     result = {}
     for issue in pages(root, f"repos/{repo}/issues?state=all&per_page=100"):
         if "pull_request" in issue:
@@ -135,6 +152,8 @@ def issues(root: Path, repo: str) -> dict:
 
 
 def save(path: Path, state: dict) -> None:
+    # Replace the complete JSON only after writing it, avoiding a half-written
+    # checkpoint if saving fails. This does not make remote API changes atomic.
     temporary = path.with_suffix(".tmp")
     temporary.write_text(json.dumps(state, indent=2), encoding="utf-8")
     temporary.replace(path)
@@ -146,6 +165,9 @@ def begin(root: Path) -> None:
     if not branch:
         raise RuntimeError("Start the demo on a branch, not detached HEAD.")
     if path.exists():
+        # Keep the ORIGINAL baseline across retries and additional demo turns.
+        # Taking a new baseline here would make the demo changes permanent from
+        # reset's point of view. A successful reset clears it for the next run.
         state = json.loads(path.read_text(encoding="utf-8"))
         if state["branch"] != branch:
             raise RuntimeError(f"Existing demo baseline belongs to {state['branch']}; return to that branch.")
@@ -166,6 +188,8 @@ def begin(root: Path) -> None:
 
 
 def finish(root: Path) -> None:
+    # Checkpoint what actually exists, including partial or plan-only results.
+    # Reset can then distinguish recorded demo changes from subsequent edits.
     path = snapshot_path(root)
     state = json.loads(path.read_text(encoding="utf-8"))
     if state["branch"] != run(root, "git", "branch", "--show-current"):
@@ -178,6 +202,9 @@ def finish(root: Path) -> None:
 
 def matches_reset_progress(current, before, after) -> bool:
     """A retry may contain a mixture of already-restored and untouched fields."""
+    # After a failed reset, one field may already be restored while another is
+    # still at its demo value. Accept only those two known values recursively;
+    # a third value signals new work that needs review rather than overwriting.
     if current == before or current == after:
         return True
     if all(isinstance(value, dict) for value in (current, before, after)):
@@ -187,6 +214,8 @@ def matches_reset_progress(current, before, after) -> bool:
 
 
 def reset(root: Path, dry_run=False) -> None:
+    # Phase 1: read and validate everything we can before making changes. The
+    # comparison is content-based, so an unrelated later edit blocks reset.
     path = snapshot_path(root)
     if not path.exists():
         raise RuntimeError("No saved pre-demo baseline. Nothing was reset.")
@@ -211,6 +240,9 @@ def reset(root: Path, dry_run=False) -> None:
             if number in project_before and number not in project:
                 raise RuntimeError(f"Project item for issue #{number} was removed; restore its membership before reset.")
     changed = [n for n in set(before) | set(after) if before.get(n) != after.get(n)]
+    # Only issues changed during the checkpoint window are reset. Issues added
+    # later are outside this set; modifications to demo-touched issues are
+    # checked below so later collaboration is not silently discarded.
     for number in changed:
         if not (matches_reset_progress(current.get(number), before.get(number), after.get(number))
                 if state.get("reset_started") else current.get(number) in (before.get(number), after.get(number))):
@@ -226,6 +258,8 @@ def reset(root: Path, dry_run=False) -> None:
     # Validate a destination before changing local files or GitHub issues.
     run(root, "git", "rev-parse", "--abbrev-ref", "--symbolic-full-name", "@{upstream}")
     state["reset_started"] = True
+    # Phase 2: persist retry intent BEFORE the first remote mutation. Failures
+    # retain this file; a later attempt can recognize partially restored state.
     save(path, state)
     if project is not None:
         # Remove demo items explicitly, before deleting their issues, avoiding orphan cards.
@@ -235,6 +269,8 @@ def reset(root: Path, dry_run=False) -> None:
         old = before.get(number)
         now = current.get(number)
         if old is None:
+            # Missing from the baseline but present after the demo means newly
+            # created demo issue: delete it, rather than merely closing it.
             if now is not None:
                 run(root, "gh", "issue", "delete", number, "--repo", state["repo"], "--yes")
             continue
@@ -244,6 +280,8 @@ def reset(root: Path, dry_run=False) -> None:
         api(root, endpoint, method="PATCH", payload={k: old[k] for k in
             ("title", "body", "state", "labels", "milestone", "assignees") if k in old})
         for comment, body in now["comments"].items():
+            # Preserve original comment IDs; remove demo-added comments and
+            # restore edits to old bodies. Timeline events remain on GitHub.
             comment_endpoint = f"repos/{state['repo']}/issues/comments/{comment}"
             if comment not in old["comments"]:
                 api(root, comment_endpoint, method="DELETE")
@@ -258,10 +296,15 @@ def reset(root: Path, dry_run=False) -> None:
             raise RuntimeError(f"Refusing to remove a path outside the repository: {name}")
         if target.is_file() or target.is_symlink():
             target.unlink()
+    # Phase 3: restore file CONTENTS, then publish an ordinary restoration commit.
+    # This preserves Git history and pre-demo uncommitted content captured by
+    # tree(). Ignored audio/model files were never part of that tree.
     run(root, "git", "restore", "--source", state["before_tree"], "--staged", "--worktree", "--", ".")
     if run(root, "git", "diff", "--cached", "--name-only"):
         run(root, "git", "commit", "-m", "Restore FieldVoice pre-demo baseline")
     run(root, "git", "push")
+    # Only discard recovery information after the push succeeds. A rejected
+    # push leaves the baseline available; there is deliberately no force push.
     path.unlink()
     run(root, "git", "update-ref", "-d", "refs/fieldvoice/demo-baseline")
     print("Pre-demo files and issue contents restored; normal Git push succeeded. Issue numbers and history are not reset.")

@@ -5,7 +5,7 @@ Mock project. Say that up front, then keep moving.
 ## Before the call (15 minutes ahead)
 
 ```powershell
-cd E:\Dev\Motorola\voice-ai-tpm-demo
+cd E:\dev\Motorola
 git pull
 gh auth status
 claude --version
@@ -18,7 +18,7 @@ Open in this order, so you can tab between them:
 3. The repo's **Issues** tab in the browser, filtered to open issues
 4. `docs/status/2026-12-04-week-04.md` in a second editor tab
 
-Backup if the live run stalls: `python scripts\voice_standup.py --text scripts\sample-standup.txt` works with no mic and no GPU.
+Backup if the live run stalls: `python scripts\voice_standup.py --text scripts\sample-standup.txt --plan-first --speak` works with no mic and no GPU transcription.
 
 ## 1. Set it up (1 minute)
 
@@ -95,14 +95,37 @@ Only if there's time and they seem into it.
 > "One more thing I've been playing with. For daily standups I don't even type. I record the standup, Whisper transcribes it locally on my GPU, and the same skill turns it into issues."
 
 ```powershell
-python scripts\voice_standup.py --plan-first
+python scripts\voice_standup.py --model large-v3 --plan-first --speak
 ```
 
-Talk for 20 seconds, for example:
+### Sample standup text
 
-> "Dev tested the first headset, accuracy on loud audio went from 78 to 88. Priya's offline confirm flow is half done. Vendor agreed to ship ten units early, they land Monday. We still need an owner for pilot support."
+Read [scripts/sample-standup.txt](scripts/sample-standup.txt) aloud. It contains the
+complete mock update: close issues 16 and 18, add Luke's December 21 microphone
+checklist and Tom's December 22 summary test, update existing risk 5 without
+claiming measured improvement, and add the distinct single-headset-model risk
+with two different models as mitigation. It also requests roadmap dates and a
+weekly report. Use this after reset, not after processing the same update through
+another demo path.
 
-Press Enter.
+Press Enter to stop recording. Review the plan, then type your approval or
+corrections at `You:`. After the approved work finishes, type `quit` and press
+Enter. Wait for the final checkpoint to finish and PowerShell to return; do not
+interrupt that save with Ctrl+C.
+
+### Reset for another rehearsal
+
+From `E:\dev\Motorola`, preview and then run:
+
+```powershell
+.\scripts\reset-demo.ps1 -DryRun
+.\scripts\reset-demo.ps1
+```
+
+This deletes demo-created issues, restores baseline issue/file/project contents,
+and pushes a normal restoration commit. Issue numbers and timeline history do
+not rewind. If files were edited after the checkpoint, reset stops for review;
+preserve those edits before retrying rather than forcing past the protection.
 
 > "The speech to text runs on my machine, so nothing sensitive leaves the laptop until it's text I can see. That matters for a voice product too, and it's the same privacy question this mock program is wrestling with."
 
@@ -112,7 +135,7 @@ Press Enter.
 
 ## Likely follow-ups
 
-- **"What if it gets something wrong?"** That's why it shows the plan first and never commits. I review the issues and the report before anything goes out.
+- **"What if it gets something wrong?"** That's why I review the plan first. After approval, the workflow makes the changes and commits and pushes all repository changes; follow-up corrections can be requested in the same conversation.
 - **"Does the team have to use Claude?"** No. The outputs are plain GitHub issues and Markdown. Anyone can read or edit them.
 - **"How would this scale to a bigger program?"** One repo or folder per workstream, the same skill everywhere, and the status reports roll up into a program-level one.
 - **"What about sensitive meetings?"** Those stay out of the repo, or I run the transcription locally like the standup script does.
