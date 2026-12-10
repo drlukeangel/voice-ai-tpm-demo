@@ -96,44 +96,100 @@ Not installed by pip, so set these up first: Python 3.10+, Git, the GitHub CLI (
 Then one command installs every Python package, including the CUDA libraries Whisper uses:
 
 ```powershell
-cd E:\Dev\Motorola\voice-ai-tpm-demo
+cd E:\dev\Motorola
 python -m venv .venv
 .\.venv\Scripts\Activate.ps1
-pip install -r requirements.txt
+python -m pip install -r requirements.txt
 ```
 
-The first run downloads the Whisper model (large-v3 is about 3 GB). Use `--model medium` or `--model small` on a smaller GPU.
+The first use of each Whisper model downloads its weights; later runs reuse the
+local cache. Install packages into the same Python environment used to launch
+the script. On the already-configured demo machine, skip setup and use the run
+commands below.
 
 The script adds the pip-installed CUDA libraries to the DLL path on Windows, so no PATH edits are needed.
 
-Optional read-back with Piper: download the Piper Windows release and one English voice (`.onnx` plus its `.json`) into `voices\`, put `piper.exe` on PATH, then:
+Optional local read-back uses Piper. The configured demo voice is **Ryan High**.
+For a fresh environment, install Piper and download that voice:
 
 ```powershell
-$env:PIPER_MODEL = "E:\Dev\Motorola\voice-ai-tpm-demo\voices\en_US-lessac-medium.onnx"
+python -m pip install piper-tts
+python -m piper_tts.download_voices en_US-ryan-high --data-dir "$env:LOCALAPPDATA\FieldVoice\voices"
+$env:PIPER_MODEL = "$env:LOCALAPPDATA\FieldVoice\voices\en_US-ryan-high.onnx"
+[Environment]::SetEnvironmentVariable('PIPER_MODEL', $env:PIPER_MODEL, 'User')
 ```
+
+Keep the `.onnx` and matching `.onnx.json` together. The script finds Piper through
+PATH or the installed Python module. If the terminal has no `PIPER_MODEL`, it reads
+the persistent Windows user setting directly. An explicit terminal value takes
+priority; remove a stale override with `Remove-Item Env:PIPER_MODEL` to use the
+saved selection. Whisper transcription and Piper synthesis are local; Claude and
+GitHub operations use remote services.
 
 ### Run it
 
+Open PowerShell in the repository:
+
 ```powershell
-python scripts\voice_standup.py                      # record, press Enter to stop
-python scripts\voice_standup.py --plan-first         # show the plan, then type replies in this terminal
-python scripts\voice_standup.py --speak              # read the summary back
-python scripts\voice_standup.py --text scripts\sample-standup.txt   # no mic, no Whisper
+cd E:\dev\Motorola
 ```
 
-For a spoken plan and an ongoing conversation:
+Choose a Whisper model. All three examples include spoken read-back and the
+interactive approval step:
 
 ```powershell
+python scripts\voice_standup.py --model small --plan-first --speak
+python scripts\voice_standup.py --model medium --plan-first --speak
 python scripts\voice_standup.py --model large-v3 --plan-first --speak
 ```
+
+| Model | When to use it |
+| --- | --- |
+| `small` | Faster transcription and lower memory use; check names, dates, and noisy speech carefully. Spell it `small`, not `samll`. |
+| `medium` | An intermediate model size to compare against your recordings. |
+| `large-v3` | The demo's default model when `WHISPER_MODEL` is unset; prioritize transcription accuracy over speed/memory. |
+
+Changing Whisper models affects transcription, not Claude's planning or GitHub
+updates. Exact timings depend on the machine, audio, and model cache.
+
+Speak the standup, then **press Enter to stop recording**. Include
+**"Update this week's status report too"** if you want a report: standups otherwise
+skip weekly report generation. The complete read-aloud text is in
+[scripts/sample-standup.txt](scripts/sample-standup.txt).
 
 After the plan is displayed and read aloud, wait for `You:` and type your reply.
 Each reply continues the same Claude session; entering this mode does not approve
 issue creation. You can ask for the existing weekly status report here, for example:
 "Write the weekly status report using the existing template. Do not create issues."
-Blank replies are ignored. Type `quit` or `exit`, or press Ctrl+C, to finish.
+Blank replies are ignored. Type **`quit`** or **`exit`** and press Enter to finish.
+Then wait for the reset checkpoint to save and the PowerShell prompt to return.
+Do not press Ctrl+C during that final save; it can interrupt the GitHub snapshot.
 With `--speak`, each successful reply's summary is read aloud. The script prints
 a `claude --resume <session-id>` command for returning to the conversation later.
+
+For a one-shot run that requests execution without the initial approval pause:
+
+```powershell
+python scripts\voice_standup.py --model small --speak
+```
+
+Omit "Show me the plan first" from the spoken text in this mode. The saved sample
+contains that sentence by default. Claude may still ask about ambiguous details;
+this one-shot mode does not provide the `You:` follow-up loop. Use `--plan-first`
+when you want to answer questions in the same terminal.
+
+Reuse a recording or bypass the microphone and Whisper entirely:
+
+```powershell
+# Replace the example path with the exact path printed after "Saved audio to".
+python scripts\voice_standup.py --audio "C:\path\to\standup.wav" --model small --plan-first --speak
+
+# Rehearse using the saved sample text.
+python scripts\voice_standup.py --text scripts\sample-standup.txt --plan-first --speak
+
+# Transcribe and save a note only, without invoking Claude or changing GitHub.
+python scripts\voice_standup.py --audio "C:\path\to\standup.wav" --model small --no-claude
+```
 
 Approved meeting workflows publish **all repository changes** with `git add -A`,
 a commit when needed, and ordinary `git push`. Gitignore still excludes recordings,
@@ -171,12 +227,23 @@ contents, issue contents/comments, and roadmap fields locally under `.git`.
 Existing local work is included in this baseline; starting another run keeps the
 same baseline until reset succeeds. Recordings remain ignored and are preserved.
 
-After finishing the conversation with `quit`, preview and then run the reset:
+After finishing the conversation with `quit` and waiting for PowerShell to
+return, preview the reset (optional):
 
 ```powershell
+cd E:\dev\Motorola
 .\scripts\reset-demo.ps1 -DryRun
+```
+
+Run the actual reset:
+
+```powershell
+cd E:\dev\Motorola
 .\scripts\reset-demo.ps1
 ```
+
+Wait for the success message and the PowerShell prompt before starting another
+recording. The next Claude-enabled run captures a fresh baseline automatically.
 
 Reset deletes the issues created during the recorded demo and their project cards,
 restores pre-existing issue contents/state/comments and roadmap fields, and restores
@@ -185,6 +252,11 @@ history or reset issue numbers. Work added after the final checkpoint stops rese
 for review rather than being discarded. GitHub and Git are not one transaction:
 on a failure, the baseline is retained and the error must be resolved before retry.
 Baseline file contents are restored, not the original staged/unstaged arrangement.
+
+If you see "Files changed after the demo checkpoint," stop and preserve/review
+those newer edits before retrying. Committing them alone does not update the
+saved baseline. If there is no saved baseline, the helper stops without resetting
+anything. Do not delete the checkpoint or force-push to bypass these checks.
 
 The baseline starts with your next run of the updated script. It cannot retroactively
 undo older demos that ran before baseline capture was added. Do not delete original
@@ -206,6 +278,7 @@ Example spoken update for this mock demo:
 > block the demo if it is incompatible with the handheld or unreliable. Luke owns
 > the mitigation: as part of the December 21 checklist, arrange evaluation of two
 > different headset models so we have an alternative, not two units of one model.
+> Luke owns the new risk; set its review date to December 21, 2026.
 > Add the two tasks and the new risk to the next release roadmap and write the weekly status
 > report using the existing template. Show me the plan first.
 
