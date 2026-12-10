@@ -1,11 +1,7 @@
-# Put the repo back to the start of the demo so you can rehearse again (Windows PowerShell).
-# Deletes issues created from the Dec 7 meeting and resets local files to the demo-start branch.
+# Restore the baseline saved before the voice demo. No history rewriting.
+param([switch]$DryRun)
 $ErrorActionPreference = "Stop"
-$nums = gh issue list --label "meeting:2026-12-07" --state all --json number --jq ".[].number"
-foreach ($n in $nums) { if ($n) { gh issue delete $n --yes; Write-Host "deleted #$n" } }
-gh issue reopen 16 2>$null | Out-Null
-git fetch -q origin demo-start
-git checkout -q main
-git reset -q --hard origin/demo-start
-git clean -fdq docs/
-Write-Host "Reset done. If you pushed demo changes, run: git push --force-with-lease origin main"
+$helper = Join-Path $PSScriptRoot 'demo_state.py'
+if ($DryRun) { python $helper reset --dry-run }
+else { python $helper reset }
+if ($LASTEXITCODE -ne 0) { throw 'Demo reset did not finish. Read the error above; the baseline is retained.' }

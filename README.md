@@ -116,9 +116,98 @@ $env:PIPER_MODEL = "E:\Dev\Motorola\voice-ai-tpm-demo\voices\en_US-lessac-medium
 
 ```powershell
 python scripts\voice_standup.py                      # record, press Enter to stop
-python scripts\voice_standup.py --plan-first         # Claude shows the issues before creating
+python scripts\voice_standup.py --plan-first         # show the plan, then type replies in this terminal
 python scripts\voice_standup.py --speak              # read the summary back
 python scripts\voice_standup.py --text scripts\sample-standup.txt   # no mic, no Whisper
 ```
 
-`scripts\reset-demo.ps1` puts the repo back to the start of the demo.
+For a spoken plan and an ongoing conversation:
+
+```powershell
+python scripts\voice_standup.py --model large-v3 --plan-first --speak
+```
+
+After the plan is displayed and read aloud, wait for `You:` and type your reply.
+Each reply continues the same Claude session; entering this mode does not approve
+issue creation. You can ask for the existing weekly status report here, for example:
+"Write the weekly status report using the existing template. Do not create issues."
+Blank replies are ignored. Type `quit` or `exit`, or press Ctrl+C, to finish.
+With `--speak`, each successful reply's summary is read aloud. The script prints
+a `claude --resume <session-id>` command for returning to the conversation later.
+
+Approved meeting workflows publish **all repository changes** with `git add -A`,
+a commit when needed, and ordinary `git push`. Gitignore still excludes recordings,
+voices, and virtual environments. Plan-first waits for execution approval; it does
+not ask for a second publishing approval. Missing remote/upstream settings and
+commit/push failures are reported without claiming success.
+
+### Release roadmap
+
+[Monthly Roadmap](https://github.com/users/drlukeangel/projects/6/views/1) excludes
+risk-labeled issues. [Monthly Risks](https://github.com/users/drlukeangel/projects/6/views/4)
+shows only risks. Both saved views use monthly date bars and release grouping.
+The project groups work into `v0.1 - Pilot foundation` and `v0.2 - Demo readiness`.
+The second increment includes privacy review (#7), redaction (#15), devices (#16),
+adoption/briefing (#17/#18), training (#19), and the logged pilot gate (#20), plus
+newly approved demo tasks. Demo readiness targets Dec 22, 2026 before the Jan 11,
+2027 pilot gate. These are planning groups, not shipped GitHub Releases or tags.
+
+All 20 existing items have Gantt ranges. The six explicit due dates on #1, #2, #3,
+#6, #9, and #13 are preserved. Other ranges are an authorized **proposed demo
+schedule**, not historical actuals: source meeting dates anchor starts, privacy
+review targets Dec 11, redaction/training Dec 18, adoption Dec 21, and the pilot
+gate is Jan 11. The #20 issue is closed because the decision was logged, not because
+the future pilot gate has already passed. Historical notes and issue bodies are unchanged.
+
+The skill runs `scripts/project_sync.py` after creating/updating issues. New tasks
+use their meeting date as a planned Start date and their explicit due date as
+Target date. These are real Project fields. Missing deadlines stay unscheduled.
+Existing issues keep their release/dates when their status changes to Done.
+
+### Repeat the demo
+
+Before a Claude-enabled voice run, the script saves the current non-ignored file
+contents, issue contents/comments, and roadmap fields locally under `.git`.
+Existing local work is included in this baseline; starting another run keeps the
+same baseline until reset succeeds. Recordings remain ignored and are preserved.
+
+After finishing the conversation with `quit`, preview and then run the reset:
+
+```powershell
+.\scripts\reset-demo.ps1 -DryRun
+.\scripts\reset-demo.ps1
+```
+
+Reset deletes the issues created during the recorded demo and their project cards,
+restores pre-existing issue contents/state/comments and roadmap fields, and restores
+the baseline files with a new commit and normal `git push`. It does not rewrite
+history or reset issue numbers. Work added after the final checkpoint stops reset
+for review rather than being discarded. GitHub and Git are not one transaction:
+on a failure, the baseline is retained and the error must be resolved before retry.
+Baseline file contents are restored, not the original staged/unstaged arrangement.
+
+The baseline starts with your next run of the updated script. It cannot retroactively
+undo older demos that ran before baseline capture was added. Do not delete original
+issues/comments or project cards during a demo; their original identities cannot
+be recreated by GitHub.
+
+Example spoken update for this mock demo:
+
+> Finance approved the 45 handhelds, so issue 16 is done and can close.
+> Carlos completed the union steward briefing, so issue 18 is done and can close.
+> Luke will finish the microphone checklist by December 21, 2026.
+> Tom will test the spoken summary by December 22, 2026.
+> Update existing risk issue 5 from last week's notes: noisy depot audio could
+> cause spoken summaries to miss owners or deadlines. The impact remains high
+> and the trend is flat because we have no new test results. Tom's December 22
+> summary test will include three noisy samples, and we will review extracted
+> fields before approval.
+> There is also a new medium-impact risk: relying on a single headset model could
+> block the demo if it is incompatible with the handheld or unreliable. Luke owns
+> the mitigation: as part of the December 21 checklist, arrange evaluation of two
+> different headset models so we have an alternative, not two units of one model.
+> Add the two tasks and the new risk to the next release roadmap and write the weekly status
+> report using the existing template. Show me the plan first.
+
+At `You:`, approve the plan when ready. The approved workflow also commits and
+pushes all repository changes. After reset, the same mock update can be used again.

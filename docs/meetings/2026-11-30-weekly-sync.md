@@ -35,6 +35,13 @@ Short week (Thanksgiving). 30 min.
 
 ## Risks
 - Field labor concerns about voice monitoring. Could kill adoption even if the tech works.
+- Mock demo history for existing risk #5: background noise can also make a spoken
+  standup summary omit an owner or deadline, leading to missed follow-up. This is
+  an impact of the noise-accuracy risk first logged at the Nov 9 kickoff, not a new
+  risk. Impact remains High and trend is flat: field labeling is only 60% complete
+  and there is no evidence yet that this extraction failure is controlled. Dev
+  owns the risk; Tom will define noisy-summary checks after the noise results.
+  Review extracted owners and dates before approving tracked work.
 
 ## Issues created
 - #16 Finance approval for 45 handhelds
