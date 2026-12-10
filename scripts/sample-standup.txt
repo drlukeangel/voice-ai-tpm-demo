@@ -1,13 +1,15 @@
-This is the FieldVoice mock demo standup.
+All right, let's do a quick FieldVoice standup for December 10, 2026. This is our mock project for the demo.
 
-Finance approved the 45 handhelds, so issue 16 is done and can close.
-Carlos completed the union steward briefing, so issue 18 is done and can close.
+First, a couple of things are done. Finance approved the 45 handhelds, so we can close issue 16. Carlos also finished the union steward briefing, so issue 18 can close too.
 
-Luke will finish the microphone checklist by December 21, 2026.
-Tom will test the spoken summary with three noisy samples by December 22, 2026.
+Luke, you're taking the microphone checklist. Please have that ready by December 21. Tom, you're taking the spoken-summary test. Run three noisy recordings through it and check that each summary gets the action, owner, and deadline right. That's due December 22. Those are our two new tasks, and both dates are in 2026.
 
-Update existing risk issue 5 from last week's notes: noisy depot audio could cause spoken summaries to miss owners or deadlines. The impact remains high and the trend is flat because we have no new test results. Dev remains the risk owner. Tom's December 22 summary test supports the mitigation, and we will review extracted owners and deadlines before approving updates.
+On risks, let's start with the noise concern we carried over from last week, issue 5. Noisy depot audio could still make us miss an owner or a deadline. Dev still owns that risk. Keep it high, with a flat trend: we don't have any new results showing improvement yet. Tom's test will help us evaluate it. Until then, we'll keep checking the extracted details before approving updates.
 
-There is also a new medium-impact risk: relying on a single headset model could block the demo if it is incompatible with the handheld or unreliable. Luke owns this risk. As part of the December 21 checklist, he will arrange evaluation of two different headset models so we have an alternative, not two units of one model. Set the risk review date to December 21, 2026. This is a mock planning update, not an instruction to purchase hardware.
+There's a separate new risk with the hardware. We're relying on one headset model, and it might not work reliably with the handheld. Let's track that as medium impact, with Luke as the owner. Luke, as part of your checklist, arrange to evaluate two different headset models so we have an alternative. Two different models, not two of the same headset. That's part of your existing task, not a third task or a purchase request. Let's review this risk on December 21.
 
-Add the two tasks and the new risk to the next release roadmap, with a planned start of December 10, 2026 and the stated target dates. Write the weekly status report using the existing template, showing the existing risk's history and flat trend separately from the new risk. Use the prior notes as context, without claiming measured improvement. Show me the plan first.
+Put the two tasks and the new headset risk in version 0.2, Demo readiness. Use today's meeting date as their planned start, with the due dates and risk review date we just agreed on the roadmap.
+
+Finally, update this week's status report using our usual template. Compare the existing noise risk with last week's report, and show the headset risk as new. Include the device shipment delay from Monday's notes when assessing the schedule; approving the handhelds hasn't fixed that delay. Use those older notes as context, without processing their other tasks today.
+
+That's everything. Please update the meeting notes and board, then commit and push the changes.
